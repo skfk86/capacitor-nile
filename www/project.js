@@ -222,30 +222,47 @@ const TK=()=>{try{return localStorage.getItem('cnt')||''}catch(e){return ''}};
 async function gh(path,opt={}){
   const r=await fetch('https://api.github.com'+path,{...opt,headers:{Accept:'application/vnd.github+json',Authorization:'Bearer '+TK(),'X-GitHub-Api-Version':'2022-11-28',...(opt.body?{'Content-Type':'application/json'}:{})}});
   let j=null;try{j=await r.json()}catch(e){}
-  if(!r.ok){const e=new Error((j&&j.message)||('HTTP '+r.status));e.status=r.status;throw e}
+  if(!r.ok){const e=new Error((j&&j.message)||('HTTP '+r.status));e.status=r.status;e.gh=j&&j.message;throw e}
+  if(j&&typeof j==='object')Object.defineProperty(j,'_scopes',{value:r.headers.get('x-oauth-scopes'),enumerable:false});
   return j;
 }
 const b64=s=>btoa(unescape(encodeURIComponent(s)));
-const errAr=e=>e.status===401?'الرمز غير صحيح أو منتهي. أنشئ رمزاً جديداً.':e.status===403||e.status===404?'الرمز لا يملك الصلاحيات المطلوبة (public_repo وworkflow).':/fetch|network/i.test(e.message)?'تعذّر الاتصال. تأكد من الإنترنت.':e.message;
+const PERM_HELP='أنشئ رمزاً كلاسيكياً (Classic) من زر «أنشئ رمزاً على GitHub» في هذه الصفحة، واترك الخيارين public_repo وworkflow محددين.';
+const errAr=e=>{const step=e.step?`[${e.step}] `:'',raw=e.gh?`\nرسالة GitHub: ${e.gh}`:'';
+  if(e.friendly)return e.friendly;
+  if(e.status===401)return step+'الرمز غير صحيح أو منتهي الصلاحية. '+PERM_HELP;
+  if(e.status===403||e.status===404){
+    if(/workflow/i.test(e.gh||''))return step+'الرمز ينقصه إذن workflow اللازم لرفع ملف البناء. '+PERM_HELP+raw;
+    return step+'GitHub رفض العملية: الرمز لا يملك صلاحية الكتابة على المستودع. '+PERM_HELP+raw}
+  if(e.status===409)return step+'المستودع ما زال يُجهَّز على GitHub. انتظر دقيقة ثم اضغط «ابنِ» مجدداً.'+raw;
+  if(e.status===422)return step+'GitHub رفض البيانات.'+raw;
+  if(/fetch|network/i.test(e.message))return 'تعذّر الاتصال. تأكد من الإنترنت.';
+  return step+e.message};
+const stepGh=async(step,path,opt)=>{try{return await gh(path,opt)}catch(e){e.step=step;throw e}};
 
 async function build(log){
   log('التحقق من حسابك…');
-  const me=await gh('/user');const o=me.login;
+  const me=await stepGh('الحساب','/user');const o=me.login;
+  const sc=me._scopes;
+  if(sc!=null){const L2=sc.split(',').map(x=>x.trim());const miss=[];if(!L2.includes('repo')&&!L2.includes('public_repo'))miss.push('public_repo');if(!L2.includes('workflow'))miss.push('workflow');
+    if(miss.length){const e=new Error('scopes');e.friendly=`الرمز ينقصه: ${miss.join(' و')}. ${PERM_HELP}\nصلاحيات رمزك الحالية: ${sc||'لا شيء'}`;throw e}
+    log('صلاحيات الرمز سليمة ✓')}
+  else if(/^github_pat_/.test(TK()))log('رمز دقيق (Fine-grained): يحتاج Administration وContents وWorkflows (قراءة وكتابة) على «كل المستودعات».');
   log('تجهيز المستودع '+REPO+'…');
   let repo;
-  try{repo=await gh(`/repos/${o}/${REPO}`)}
-  catch(e){if(e.status!==404)throw e;repo=await gh('/user/repos',{method:'POST',body:JSON.stringify({name:REPO,description:'تطبيقي الأول من Capacitor Nile',auto_init:true})});await new Promise(r=>setTimeout(r,2500))}
+  try{repo=await stepGh('المستودع',`/repos/${o}/${REPO}`)}
+  catch(e){if(e.status!==404)throw e;repo=await stepGh('إنشاء المستودع','/user/repos',{method:'POST',body:JSON.stringify({name:REPO,description:'تطبيقي الأول من Capacitor Nile',auto_init:true})});await new Promise(r=>setTimeout(r,2500))}
   const br=repo.default_branch||'main';
-  const ref=await gh(`/repos/${o}/${REPO}/git/ref/heads/${br}`);
-  const base=await gh(`/repos/${o}/${REPO}/git/commits/${ref.object.sha}`);
+  let ref;for(let t=0;;t++){try{ref=await stepGh('الفرع',`/repos/${o}/${REPO}/git/ref/heads/${br}`);break}catch(e){if(t>=4||(e.status!==404&&e.status!==409))throw e;await new Promise(r=>setTimeout(r,2500))}}
+  const base=await stepGh('الفرع',`/repos/${o}/${REPO}/git/commits/${ref.object.sha}`);
   log('رفع ملفات مشروعك…');
   const F=files(o),tree=[];
-  for(const [path,txt] of Object.entries(F)){const bl=await gh(`/repos/${o}/${REPO}/git/blobs`,{method:'POST',body:JSON.stringify({content:b64(txt),encoding:'base64'})});tree.push({path,mode:'100644',type:'blob',sha:bl.sha})}
-  const ib=await gh(`/repos/${o}/${REPO}/git/blobs`,{method:'POST',body:JSON.stringify({content:iconB64(),encoding:'base64'})});
+  for(const [path,txt] of Object.entries(F)){const bl=await stepGh('رفع الملفات',`/repos/${o}/${REPO}/git/blobs`,{method:'POST',body:JSON.stringify({content:b64(txt),encoding:'base64'})});tree.push({path,mode:'100644',type:'blob',sha:bl.sha})}
+  const ib=await stepGh('رفع الأيقونة',`/repos/${o}/${REPO}/git/blobs`,{method:'POST',body:JSON.stringify({content:iconB64(),encoding:'base64'})});
   tree.push({path:'assets/icon-only.png',mode:'100644',type:'blob',sha:ib.sha});
-  const t=await gh(`/repos/${o}/${REPO}/git/trees`,{method:'POST',body:JSON.stringify({base_tree:base.tree.sha,tree})});
-  const cm=await gh(`/repos/${o}/${REPO}/git/commits`,{method:'POST',body:JSON.stringify({message:'بناء '+P.name+' من Capacitor Nile',tree:t.sha,parents:[ref.object.sha]})});
-  await gh(`/repos/${o}/${REPO}/git/refs/heads/${br}`,{method:'PATCH',body:JSON.stringify({sha:cm.sha})});
+  const t=await stepGh('رفع الملفات',`/repos/${o}/${REPO}/git/trees`,{method:'POST',body:JSON.stringify({base_tree:base.tree.sha,tree})});
+  const cm=await stepGh('إنشاء commit',`/repos/${o}/${REPO}/git/commits`,{method:'POST',body:JSON.stringify({message:'بناء '+P.name+' من Capacitor Nile',tree:t.sha,parents:[ref.object.sha]})});
+  await stepGh('دفع التغييرات (push)',`/repos/${o}/${REPO}/git/refs/heads/${br}`,{method:'PATCH',body:JSON.stringify({sha:cm.sha})});
   S.bld={o,sha:cm.sha,t:Date.now()};S.bld.run=null;sv();
   log('تم الرفع، ينتظر GitHub بدء البناء…');
 }
@@ -320,7 +337,7 @@ $('#sh').addEventListener('click',async e=>{
   const li=e.target.closest('[data-li]');if(li&&!has(+li.dataset.li)){const i=+li.dataset.li;history.back();setTimeout(()=>{history.pushState({l:1},'');open(i)},420);return}
   if(e.target.closest('.pjc')){window.NX.playground(genApp(),'html');return}
   if(e.target.closest('.tks')){const v=document.querySelector('.tki').value.trim();if(!/^(ghp_|github_pat_)\w+/.test(v)){toast('الرمز يبدأ عادة بـ ghp_');return}try{localStorage.setItem('cnt',v)}catch(x){}
-    try{const me=await gh('/user');toast('مرحباً '+me.login+'!');pgRefresh()}catch(x){toast(errAr(x));try{localStorage.removeItem('cnt')}catch(y){}}return}
+    try{const me=await gh('/user');const sc=me._scopes;if(sc!=null&&(!/\bworkflow\b/.test(sc)||!/\b(public_)?repo\b/.test(sc))){alert('تنبيه: الرمز محفوظ، لكنه ينقصه إذن '+(!/\bworkflow\b/.test(sc)?'workflow':'public_repo')+'، فلن يعمل البناء.\n\n'+PERM_HELP)}else toast('مرحباً '+me.login+'!');pgRefresh()}catch(x){toast(errAr(x));try{localStorage.removeItem('cnt')}catch(y){}}return}
   if(e.target.closest('.tkd')){try{localStorage.removeItem('cnt')}catch(x){}pgRefresh();return}
   if(e.target.closest('.bcp')){const u=e.target.closest('.bcp').dataset.u;copy(u,e.target.closest('.bcp'));return}
   const b=e.target.closest('.pjb');
