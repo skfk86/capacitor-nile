@@ -62,15 +62,15 @@ function paint(){
   const st=nat()?PlayBill.status:'web',m=PlayBill.plan('monthly'),y=PlayBill.plan('yearly');
   const ready=!nat()||st==='ready',loading=nat()&&st==='loading'&&!slow,fail=nat()&&(st==='unavailable'||(st==='loading'&&slow));
   const pY=nat()?(y?y.price:(loading?'<i class="skel"></i>':'—')):'14.99 $',pM=nat()?(m?m.price:(loading?'<i class="skel"></i>':'—')):'1.99 $';
-  const trial=nat()?(y&&y.trialDays):7,off=(m&&y&&m.micros)?Math.round((1-y.micros/(m.micros*12))*100):37;
-  const per=y&&y.micros?(y.micros/12e6).toLocaleString('ar-EG',{style:'currency',currency:y.currency,maximumFractionDigits:2}):'';
+  const trial=nat()?(y&&y.trialDays):7,off=(m&&y&&m.micros)?Math.round((1-y.micros/(m.micros*12))*100):(nat()?0:37);
+  const per=y&&y.micros?(y.micros/12e6).toLocaleString('en-US',{style:'currency',currency:y.currency,maximumFractionDigits:2}):'';
   const sel=plan==='yearly'?y:m,why={lesson:'هذه المحطة من مسارات Pro المتقدمة 🚀',cert:'شهادة التخرج متاحة لمشتركي Pro 🎓'}[reason];
   let cta=plan==='yearly'&&trial?`${ic('gem',20)} ابدأ ${trial} أيام مجاناً`:`${ic('gem',20)} اشترك الآن`;
   if(busy)cta='<span class="spn"></span> جارٍ فتح Google Play…';
   if(loading)cta='<span class="spn"></span> جارٍ تحميل الأسعار…';
   box.innerHTML=`<div class="pw-hero"><span class="sun2 big pw-sun"></span><h2 dir="ltr">Capacitor Nile <span class="gold">Pro</span></h2><p>${why||'أكمل الرحلة حتى تطبيق يُبنى ويُنشر وحده'}</p></div>
   <div class="pw-f">${FEATS.map((f,i)=>`<div style="--d:${i*50}ms"><span class="pfi">${ic(f[0],20)}</span><span><b>${f[1]}</b><small>${f[2]}</small></span></div>`).join('')}</div>
-  <div class="plans"><button class="plan${plan==='yearly'?' on':''}" data-pro="yearly"><span class="save">وفّر ${off}%</span><b>سنوي</b><span class="pp">${pY}</span><small>${per?per+' / شهر':(trial?trial+' أيام مجاناً':'الأوفر')}</small></button>
+  <div class="plans"><button class="plan${plan==='yearly'?' on':''}" data-pro="yearly"><span class="save">${off>0?'وفّر '+off+'%':'الأوفر'}</span><b>سنوي</b><span class="pp">${pY}</span><small>${per?per+' / شهر':(trial?trial+' أيام مجاناً':'الأوفر')}</small></button>
   <button class="plan${plan==='monthly'?' on':''}" data-pro="monthly"><b>شهري</b><span class="pp">${pM}</span><small>ألغِ متى شئت</small></button></div>
   ${fail?`<div class="pw-err">${ic('info',20)}<div><b>الأسعار لم تصل من Google Play</b><span>${PlayBill.friendly(PlayBill.errCode||'TIMEOUT')}</span><div class="pw-err-a"><button data-pro="retry">${ic('refresh',15)} إعادة المحاولة</button><button data-pro="support">تفاصيل للدعم</button></div></div></div>`:''}
   <button class="go pw-cta" data-pro="buy" ${(!ready||busy||(nat()&&!sel))?'disabled':''}>${cta}</button>

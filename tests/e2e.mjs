@@ -29,7 +29,7 @@ check(await pg.locator('#sets .pro-cta').count() === 1, 'زر الترقية ف�
 check(await pg.locator('#paths .ptag').count() === 2, 'مسارا Pro عليهما شارة');
 await pg.locator('#nav button[data-t="0"]').click(); await pg.waitForTimeout(300);
 await pg.locator('.hb [data-menu]').click(); await pg.waitForTimeout(400); check(await pg.locator('#dr.on').count() === 1, 'القائمة الجانبية تفتح'); check(await pg.locator('#dr .dr-pro').count() === 1, 'زر Pro في القائمة'); await shot(pg, 'drawer');
-await pg.locator('#sc').click(); await pg.waitForTimeout(400);
+await pg.mouse.click(20, 400); await pg.waitForTimeout(400); check(await pg.locator('#dr.on').count() === 0, 'القائمة تتقفل بالضغط برّه');
 await pg.locator('#route .st[data-i="0"]').click(); await pg.waitForTimeout(500); check(await pg.locator('#lv.on').count() === 1, 'المحطة المجانية تفتح'); await shot(pg, 'lesson');
 await pg.goBack(); await pg.waitForTimeout(500);
 await pg.locator(`#route .st[data-i="${await ev(pg, proLesson)}"]`).click(); await pg.waitForTimeout(1000);
