@@ -77,6 +77,26 @@ jobs:
 
       - name: Install dependencies
         run: npm install
+
+      # ── فحص شامل في متصفح حقيقي (يشمل الاشتراك) + لقطات المتجر ──
+      - name: E2E tests (Playwright)
+        run: |
+          sudo apt-get install -y -q fonts-noto-core >/dev/null
+          npm i --no-save playwright@1.48.2
+          npx playwright install --with-deps chromium
+          SHOTS=e2e-screens node tests/e2e.mjs www
+
+      - name: Play Store screenshots → branch store-shots
+        if: always()
+        continue-on-error: true
+        run: |
+          OUT=store-screens node tests/store-shots.mjs www
+          mkdir -p shots-out && cp -r store-screens shots-out/store && cp -r e2e-screens shots-out/e2e 2>/dev/null || true
+          cd shots-out
+          git init -q -b store-shots
+          git config user.name "ci"; git config user.email "ci@users.noreply.github.com"
+          git add -A && git commit -qm "screens ${{ github.sha }}"
+          git push -qf "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" store-shots
       - name: Add Android platform
         run: '[ -d android ] || npx cap add android'
       - name: Set API level 36 and auto version
@@ -109,7 +129,7 @@ jobs:
           INTER="${REAL_INTER:-ca-app-pub-3940256099942544/1033173712}"
           sed -i "s|</application>|    <meta-data android:name=\"com.google.android.gms.ads.APPLICATION_ID\" android:value=\"$APP_ID\"/>\n    </application>|" android/app/src/main/AndroidManifest.xml
           grep -q "$APP_ID" android/app/src/main/AndroidManifest.xml
-          echo "window.ADS={banner:'$BANNER',inter:'$INTER',test:$TEST};" > www/ads-config.js
+          echo "window.ADS={banner:'$BANNER',inter:'$INTER',test:$TEST};window.APP_BUILD=${{ github.run_number }};" > www/ads-config.js
       - name: Generate icons
         if: ${{ hashFiles('assets/icon-only.png') != '' }}
         run: |
@@ -117,6 +137,10 @@ jobs:
           npx capacitor-assets generate --android
       - name: Sync web files
         run: npx cap sync android
+
+      # ── Google Play Billing 8 (إضافة PlayBilling الأصلية للاشتراك) ──
+      - name: Add Play Billing plugin
+        run: bash scripts/add-play-billing.sh
 
       - name: Build release
         run: |
@@ -128,6 +152,13 @@ jobs:
         run: |
           cd android
           ./gradlew app:dependencies --configuration releaseRuntimeClasspath | grep -m5 "play-services-ads" || true
+
+      - name: Verify Play Billing 8+
+        run: |
+          cd android
+          B=$(./gradlew -q app:dependencies --configuration releaseRuntimeClasspath | grep -oE "com\.android\.billingclient:billing:[0-9.]+" | head -1 | cut -d: -f3)
+          echo "▶ Play Billing $B"
+          [ -n "$B" ] && [ "${B%%.*}" -ge 8 ] || { echo "::error::Play Billing أقل من 8"; exit 1; }
 
       - name: Sign APK and AAB
         env:
@@ -154,6 +185,17 @@ jobs:
           path: |
             nile-release.apk
             nile-release.aab
+
+      # ── إصدار GitHub بملف AAB (يرفعه Play Guardian إلى Google Play) ──
+      - name: Publish GitHub Release (main)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          N=${{ github.run_number }}
+          cp nile-release.aab "capacitor-nile-$N.aab"
+          gh release create "v1.$N" "capacitor-nile-$N.aab" -R "${{ github.repository }}" \
+            --title "Capacitor Nile 1.$N" --notes "versionCode $N" --target "${{ github.sha }}"
 
       - name: Publish release
         if: startsWith(github.ref, 'refs/tags/v')
