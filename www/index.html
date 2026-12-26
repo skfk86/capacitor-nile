@@ -517,6 +517,8 @@ article h3{margin-top:26px;font-size:calc(19px * var(--fz,1))}
 
 <script src="ads-config.js"></script>
 <script src="lessons.js"></script>
+<script src="figkit.js"></script>
+<script src="figs.js"></script>
 <script>
 const IC={
 phone:'<rect width="14" height="20" x="5" y="2" rx="2"/><path d="M12 18h.01"/>',
@@ -550,14 +552,16 @@ function home(){
 }
 function open(i){
   cur=i;bump();const l=L[i],codes=[];
-  const body=l.b.map(x=>{
+  let figDone=false;const fig=()=>{if(figDone||typeof lessonFig!=='function')return '';figDone=true;return lessonFig(i)};
+  let body=l.b.map(x=>{
     if(x[0]==='h')return `<h3>${x[1]}</h3>`;
-    if(x[0]==='p')return `<p>${x[1]}</p>`;
+    if(x[0]==='p')return `<p>${x[1]}</p>`+fig();
     if(x[0]==='u')return `<ul>${x[1].map(y=>`<li>${y}</li>`).join('')}</ul>`;
     if(x[0]==='t')return `<div class="tip">${ic('bulb',20)}<p>${x[1]}</p></div>`;
     codes.push(x[2]);
     return `<div class="code"><div class="ch"><span>${x[1]}</span><button class="cp">${ic('copy',15)} نسخ</button></div><pre></pre></div>`;
   }).join('');
+  if(!figDone)body=fig()+body;
   const lab=i===L.length-1?'أنهيت الرحلة':done.includes(i)?'المحطة التالية':'أتممت المحطة وانتقل للتالية';
   const lv=$('#lv');
   lv.innerHTML=`<div class="bar"><button class="bk" aria-label="رجوع">${ic('back')}</button><span class="bt">المحطة ${i+1} من ${L.length}</span><i class="rpb"></i></div><article><div class="hd"><span class="ti">${ic(l.i,28)}</span><h2>${l.t}</h2></div>${body}</article><div class="act"><button class="go${done.includes(i)?' dn':''}">${lab}</button></div>`;

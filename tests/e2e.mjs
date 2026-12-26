@@ -30,7 +30,9 @@ check(await pg.locator('#paths .ptag').count() === 2, 'مسارا Pro عليهم
 await pg.locator('#nav button[data-t="0"]').click(); await pg.waitForTimeout(300);
 await pg.locator('.hb [data-menu]').click(); await pg.waitForTimeout(400); check(await pg.locator('#dr.on').count() === 1, 'القائمة الجانبية تفتح'); check(await pg.locator('#dr .dr-pro').count() === 1, 'زر Pro في القائمة'); await shot(pg, 'drawer');
 await pg.mouse.click(20, 400); await pg.waitForTimeout(400); check(await pg.locator('#dr.on').count() === 0, 'القائمة تتقفل بالضغط برّه');
-await pg.locator('#route .st[data-i="0"]').click(); await pg.waitForTimeout(500); check(await pg.locator('#lv.on').count() === 1, 'المحطة المجانية تفتح'); await shot(pg, 'lesson');
+await pg.locator('#route .st[data-i="0"]').click(); await pg.waitForTimeout(500); check(await pg.locator('#lv.on').count() === 1, 'المحطة المجانية تفتح'); check(await pg.locator('#lv .lfig svg').count() === 1, 'المحطة فيها رسم توضيحي'); await shot(pg, 'lesson');
+const fi = await ev(pg, `(()=>{let ok=0;for(let i=0;i<L.length;i++)if(lessonFig(i).includes('<svg'))ok++;return ok})()`);
+check(fi === 41, `رسم لكل المحطات (${fi}/41)`);
 await pg.goBack(); await pg.waitForTimeout(500);
 await pg.locator(`#route .st[data-i="${await ev(pg, proLesson)}"]`).click(); await pg.waitForTimeout(1000);
 check(await pg.locator('#pwbox .plan').count() === 2, 'المحطة المتقدمة تفتح شاشة الاشتراك'); await shot(pg, 'paywall-web');
@@ -67,5 +69,15 @@ pg = await newApp('hang'); await ev(pg, 'CNPro.open()'); await pg.waitForTimeout
 check((await pg.locator('#pwbox').innerText()).includes('جارٍ تحميل الأسعار'), 'حالة التحميل');
 await pg.waitForTimeout(12500); check((await pg.locator('#pwbox').innerText()).includes('الأسعار لم تصل'), 'رسالة بعد 12 ثانية'); await shot(pg, 'paywall-timeout');
 await pg.close();
+for (const th of ['light', 'dark']) {
+  const g = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+  g.on('pageerror', e => { if (!/fetch/i.test(e.message)) fails.push('[gallery] ' + e.message); });
+  await g.route('**/*', r => r.request().url().startsWith('http://localhost') ? r.continue() : r.abort());
+  await g.addInitScript(t => localStorage.setItem('cn2', JSON.stringify({ ob: 1, theme: t })), th);
+  await g.goto(base + '/index.html'); await g.waitForTimeout(1500);
+  await g.evaluate(() => { const d = document.createElement('div'); d.style.cssText = 'position:absolute;top:0;left:0;right:0;z-index:99999;background:var(--bg);display:grid;grid-template-columns:repeat(4,1fr);gap:8px;padding:8px';
+    d.innerHTML = L.map((_, i) => lessonFig(i).replace('<figcaption>', '<figcaption>' + i + ': ')).join(''); document.querySelectorAll('body>*').forEach(e => e.style.display = 'none'); document.body.appendChild(d); });
+  await g.waitForTimeout(2500); await g.screenshot({ path: path.join(OUT, `00-figs-${th}.png`), fullPage: true }); await g.close();
+}
 await browser.close(); srv.close();
 console.log(fails.length ? `\n✗ ${fails.length} مشكلة:\n- ` + fails.join('\n- ') : '\n✓ كل الفحوصات نجحت'); process.exit(fails.length ? 1 : 0);
