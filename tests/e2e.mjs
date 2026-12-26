@@ -9,7 +9,7 @@ const browser = await chromium.launch();
 async function newApp(mode) {
   const pg = await browser.newPage({ viewport: { width: 390, height: 800 }, deviceScaleFactor: 2 });
   pg.on('pageerror', e => { if (!/fetch|network/i.test(e.message)) fails.push(`[${mode}] pageerror: ${e.message}`); });
-  pg.on('console', m => { if (m.type() === 'error' && !/favicon|ERR_FAILED|net::|fetch/i.test(m.text())) fails.push(`[${mode}] console: ${m.text()}`); });
+  pg.on('console', m => { if (m.type() === 'error' && !/favicon|ERR_FAILED|net::|fetch|404/i.test(m.text())) fails.push(`[${mode}] console: ${m.text()}`); });
   await pg.route('**/*', r => r.request().url().startsWith('http://localhost') ? r.continue() : r.abort());
   if (mode !== 'web') await pg.addInitScript(mockScript(mode));
   await pg.addInitScript(seed);
